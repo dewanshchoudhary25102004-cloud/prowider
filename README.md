@@ -6,8 +6,8 @@ A full-stack Next.js (App Router), TypeScript, Prisma, and PostgreSQL applicatio
 
 ## Live Demo & Repository
 
-- **Live Demo URL:** `<ADD_YOUR_DEPLOYED_VERCEL_URL>`
-- **GitHub Repository:** `<ADD_YOUR_GITHUB_REPO_URL>`
+- **Live Demo URL:** https://prowider-app-production.up.railway.app
+- **GitHub Repository:** https://github.com/dewanshchoudhary25102004-cloud/prowider
 - **Admin Test Key (default in `.env.example`):** `prowider-admin-2026` *(override via `ADMIN_TEST_KEY` in production)*
 
 ---
@@ -59,16 +59,18 @@ npm run dev       # Start development server at http://localhost:3000
 
 ---
 
-## Deployment Guide (Vercel + Neon / Supabase PostgreSQL)
+## Deployment Guide (Railway + Managed PostgreSQL)
 
-1. Provision a PostgreSQL database (e.g., **Neon** or **Supabase**) and copy the pooled/direct `DATABASE_URL`.
-2. Push this repository to GitHub.
-3. Import the repository into **Vercel** and add environment variables:
-   - `DATABASE_URL`
+The live deployment runs on **Railway** (`prowider-app` + managed `Postgres` 18):
+
+1. Provision a PostgreSQL service on Railway (`Postgres`).
+2. Connect this GitHub repository (`dewanshchoudhary25102004-cloud/prowider`, branch `main`) to the Next.js app service.
+3. Configure environment variables on the app service:
+   - `DATABASE_URL=${{Postgres.DATABASE_URL}}`
    - `WEBHOOK_SECRET`
    - `ADMIN_TEST_KEY`
-4. Run `npx prisma migrate deploy && npm run db:seed` against your production `DATABASE_URL` (or set Vercel build command to `npx prisma migrate deploy && npm run build`).
-5. Deploy! SSE real-time updates (`/api/dashboard/stream`) are statelessly backed by PostgreSQL watermarks and auto-reconnect cleanly in serverless environments.
+   - `NODE_ENV=production`
+4. On build (`npm run build`), `prisma generate && next build` compiles the Next.js App Router app. On start (`npm start`), `prisma migrate deploy && tsx prisma/seed.ts && next start` applies PostgreSQL migrations (including `CHECK` and unique constraints), seeds Services 1–3 and Providers 1–8 idempotently, and serves the app with persistent SSE support.
 
 ---
 
