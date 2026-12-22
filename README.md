@@ -143,10 +143,11 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma) and [`prisma/migration
 
 ### Lead Distribution & Concurrency Handling
 Inside `createAndAllocateLead` (`src/lib/lead-allocator.ts`):
-1. The `Lead` row is inserted inside a PostgreSQL transaction. Simultaneous identical `(mobileNumber, serviceId)` requests hit PostgreSQL's unique index (`P2002`) and return `409 Conflict`.
-2. When a service is selected, the transaction acquires a row lock on `"Service"` (`SELECT ... FOR UPDATE`) and locks all candidate `"Provider"` rows in **strict ascending ID order** (`ORDER BY "id" ASC FOR UPDATE`), eliminating deadlocks while serializing concurrent quota updates.
-3. `selectProvidersForService` verifies every mandatory provider is active and below quota (`leadsUsedInCycle < monthlyQuota`). If any mandatory provider or rotation pool lacks capacity, zero assignments are created and the lead is saved as `PENDING_ALLOCATION` with the exact `allocationReason`.
-4. Otherwise, 3 `LeadAssignment` rows, 3 `NotificationLog` rows, the 3 providers' `leadsUsedInCycle` / `totalLeadsReceived` increments, and the updated `Service.rotationCursor` all commit atomically in one transaction — guaranteeing zero partial allocations and zero quota overflows even under 20+ simultaneous requests.
+1. The transaction acquires a PostgreSQL transaction-scoped advisory lock (`SELECT pg_advisory_xact_lock(900100)`) before any row/foreign-key locks, eliminating `FOR KEY SHARE` vs `FOR UPDATE` deadlocks under concurrent bursts.
+2. The `Lead` row is inserted inside the PostgreSQL transaction. Simultaneous identical `(mobileNumber, serviceId)` requests hit PostgreSQL's unique index (`P2002`) and return `409 Conflict`.
+3. When a service is selected, the transaction locks `"Service"` (`SELECT ... FOR UPDATE`) and candidate `"Provider"` rows in **strict ascending ID order** (`ORDER BY "id" ASC FOR UPDATE`).
+4. `selectProvidersForService` verifies every mandatory provider is active and below quota (`leadsUsedInCycle < monthlyQuota`). If any mandatory provider or rotation pool lacks capacity, zero assignments are created and the lead is saved as `PENDING_ALLOCATION` with the exact `allocationReason`.
+5. Otherwise, 3 `LeadAssignment` rows, 3 `NotificationLog` rows, the 3 providers' `leadsUsedInCycle` / `totalLeadsReceived` increments, and the updated `Service.rotationCursor` all commit atomically in one transaction — guaranteeing zero partial allocations and zero quota overflows even under 20+ simultaneous requests.
 
 ### Webhook Security & Duplicate Event Prevention
 1. **Frontend isolation:** `POST /api/subscribe` only creates a `PENDING` order; the UI never activates subscriptions directly.

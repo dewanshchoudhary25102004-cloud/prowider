@@ -304,6 +304,11 @@ export async function createAndAllocateLead(input: CreateLeadInput): Promise<Cre
   try {
     return await prisma.$transaction(
       async (tx) => {
+        // Acquire transaction-scoped advisory lock before any FK/row locks so
+        // concurrent Lead inserts (which take FOR KEY SHARE on Service) never
+        // deadlock against Service/Provider FOR UPDATE locks.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(900100)`;
+
         const createdLead = await tx.lead.create({
           data: {
             customerName: input.customerName,
@@ -336,8 +341,8 @@ export async function createAndAllocateLead(input: CreateLeadInput): Promise<Cre
         };
       },
       {
-        maxWait: 10000,
-        timeout: 15000,
+        maxWait: 20000,
+        timeout: 30000,
       }
     );
   } catch (err) {
@@ -358,6 +363,8 @@ export async function retryPendingLeadAllocation(leadId: string) {
 
   return prisma.$transaction(
     async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(900100)`;
+
       const leadRows = await tx.$queryRaw<
         Array<{
           id: string;
